@@ -1,0 +1,44 @@
+# Full stack locally: PostgreSQL, the FastAPI backend and the React frontend.
+#   cp .env.example .env    # then set the two secrets
+#   docker compose up --build
+# Frontend: http://localhost:8080   API: http://localhost:8000/docs
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: car_dealership
+      POSTGRES_USER: car_dealership_app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (see .env.example)}
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U car_dealership_app -d car_dealership"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://car_dealership_app:${POSTGRES_PASSWORD}@db:5432/car_dealership
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env (see .env.example)}
+      CORS_ORIGINS: '["http://localhost:8080"]'
+    ports:
+      - "8000:8000"
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_URL: http://localhost:8000
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "8080:80"
+
+volumes:
+  db-data:
