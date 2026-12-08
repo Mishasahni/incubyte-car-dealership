@@ -3,7 +3,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import auth, vehicles
+from app.api.routes import auth, health, vehicles
 from app.core.config import Settings, get_settings
 from app.db.session import build_engine, build_session_factory
 
@@ -24,6 +24,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_methods=["GET", "POST", "PUT", "DELETE"],
         allow_headers=["Authorization", "Content-Type"],
     )
+    app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(vehicles.router)
     vehicles.add_error_handlers(app)
