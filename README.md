@@ -1,5 +1,7 @@
 # Car Dealership Inventory System
 
+[![CI/CD](https://github.com/Mishasahni/incubyte-car-dealership/actions/workflows/ci.yml/badge.svg)](https://github.com/Mishasahni/incubyte-car-dealership/actions/workflows/ci.yml)
+
 A full-stack inventory system for a car dealership, built for the Incubyte Software Craftsperson TDD kata. Buyers sign in to a storefront where they browse, search and purchase vehicles; administrators get a separate inventory management console where they add, edit, restock and delete vehicles. Stock changes are safe under concurrent purchases, and all data is stored in PostgreSQL.
 
 | | |
@@ -16,7 +18,9 @@ A full-stack inventory system for a car dealership, built for the Incubyte Softw
 - [Permissions](#permissions)
 - [Getting started](#getting-started)
 - [Demo access](#demo-access)
+- [Running with Docker](#running-with-docker)
 - [Running the tests](#running-the-tests)
+- [CI/CD](#cicd)
 - [API](#api)
 - [Screenshots](#screenshots)
 - [Test report](#test-report)
@@ -56,6 +60,7 @@ A full-stack inventory system for a car dealership, built for the Incubyte Softw
 | Frontend | React 19, TypeScript, Vite, Tailwind CSS 4, React Router, Figtree (Google Fonts) |
 | Backend tests | pytest, FastAPI TestClient (HTTPX), pytest-cov, ruff |
 | Frontend tests | Vitest, React Testing Library, user-event, jest-dom, v8 coverage, oxlint |
+| DevOps | Docker, Docker Compose, nginx, GitHub Actions, GitHub Container Registry |
 
 ## Architecture
 
@@ -215,6 +220,20 @@ For evaluators, the sign-in page can offer **Explore the demo**, a small section
 - Demo sign-in isn't rate-limited (the API has no rate limiting).
 - No deployed demo exists yet; these steps were verified locally.
 
+## Running with Docker
+
+The whole stack (PostgreSQL, the API and the frontend) runs with one command. Only Docker is needed.
+
+```bash
+cp .env.example .env    # then replace both CHANGE_ME values
+docker compose up --build
+```
+
+- Frontend: http://localhost:8080
+- API docs: http://localhost:8000/docs, health check: http://localhost:8000/health
+
+The API container creates any missing tables on start and runs as a non-root user. Both images have health checks, and the frontend waits for a healthy API. `.env` is git-ignored; `docker compose` refuses to start if either secret is missing. Create an admin with `docker compose exec api python -m scripts.create_admin --email admin@example.com`. `docker compose down` stops everything; add `--volumes` to also delete the database.
+
 ## Running the tests
 
 ```bash
@@ -227,12 +246,22 @@ cd frontend && npm test
 
 Coverage for the frontend: `npm run coverage`. Lint: `.venv/bin/ruff check .` in `backend/`, and `npx oxlint` in `frontend/`.
 
+## CI/CD
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs on every push and pull request:
+
+1. **Backend:** `ruff check`, `ruff format --check`, and the full pytest suite against a PostgreSQL 18 service container, failing below 95% coverage.
+2. **Frontend:** `npm ci`, oxlint, a type-checked production build (`tsc -b && vite build`) and Vitest with coverage.
+3. **Docker:** once both pass, builds the images, starts the stack with `docker compose up --wait` using throwaway secrets, and runs an end-to-end smoke test: health check, frontend and SPA routes, register, log in and list vehicles with the token.
+4. **Publish (main only):** pushes `car-dealership-backend` and `car-dealership-frontend` images, tagged `latest` and with the commit SHA, to GitHub Container Registry using the built-in `GITHUB_TOKEN` (no stored secrets).
+
 ## API
 
-All `/api/vehicles` endpoints need `Authorization: Bearer <token>`. Errors use FastAPI's `{"detail": …}` format.
+`/health` is public. All `/api/vehicles` endpoints need `Authorization: Bearer <token>`. Errors use FastAPI's `{"detail": …}` format.
 
 | Method and path | Body | Success | Errors |
 |---|---|---|---|
+| `GET /health` | — | 200 `{status: "ok", database: "ok"}` | 503 database unreachable |
 | `POST /api/auth/register` | `{email, password}` (8–128 chars) | 201 `{id, email, role}` | 409 email taken, 422 |
 | `POST /api/auth/login` | `{email, password}` | 200 `{access_token, token_type, user}` | 401, 422 |
 | `GET /api/auth/demo` | — | 200 `{enabled, roles}` (never emails or passwords) | — |
